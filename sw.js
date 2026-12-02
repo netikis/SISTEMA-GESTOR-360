@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fh-construcoes-v29';
+const CACHE_NAME = 'fh-construcoes-v30';
 
 const urlsToCache = [
   './',

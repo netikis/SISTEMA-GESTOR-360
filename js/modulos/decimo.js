@@ -1,5 +1,6 @@
 /* js/modulos/decimo.js — edite este arquivo para alterar só este módulo */
     const COLECAO_RECIBOS_13 = 'recibos_13_sistema';
+    const COLECAO_RECIBOS_13_FALLBACK = 'holerites_sistema';
     window.recibos13Encontrados = window.recibos13Encontrados || {};
     let signaturePadDecimo = null;
     let recibo13AssinaturaIdAtual = null;
@@ -226,37 +227,33 @@
         }
     }
 
-    async function criarRecibo13NoSistema() {
-        await garantirAuthRecibo13();
+    function recibo13EhLocal(id) {
+        return String(id || '').indexOf('local13_') === 0;
+    }
+
+    function colecaoDocRecibo13(d) {
+        if (d && d._colecao && d._colecao !== 'local') return d._colecao;
+        return COLECAO_RECIBOS_13;
+    }
+
+    function itemEhRecibo13(item) {
+        if (!item) return false;
+        return item.eh_recibo_13 === true || String(item.modulo || '') === 'decimo';
+    }
+
+    function validarFormularioRecibo13() {
         const f = dadosFormularioRecibo13();
-        if (!f.empresaLogada) {
-            Swal.fire('Atenção', 'Sessão do gestor inválida.', 'warning');
-            return null;
-        }
-        if (!f.funcId) {
-            Swal.fire('Atenção', 'Selecione o funcionário.', 'warning');
-            return null;
-        }
-        if (!f.ano || f.ano < 2000) {
-            Swal.fire('Atenção', 'Informe o ano do 13º.', 'warning');
-            return null;
-        }
-        if (!f.tem1 && !f.tem2) {
-            Swal.fire('Atenção', 'Marque a 1ª parcela, a 2ª parcela ou as duas.', 'warning');
-            return null;
-        }
-        if (f.tem1 && f.v1 <= 0) {
-            Swal.fire('Atenção', 'Informe o valor da 1ª parcela.', 'warning');
-            return null;
-        }
-        if (f.tem2 && f.v2 <= 0) {
-            Swal.fire('Atenção', 'Informe o valor da 2ª parcela.', 'warning');
-            return null;
-        }
-        if (!f.valorNum || f.valorNum <= 0) {
-            Swal.fire('Atenção', 'Informe o valor do recibo.', 'warning');
-            return null;
-        }
+        if (!f.empresaLogada) return { ok: false, msg: 'Sessão do gestor inválida.' };
+        if (!f.funcId) return { ok: false, msg: 'Selecione o funcionário.' };
+        if (!f.ano || f.ano < 2000) return { ok: false, msg: 'Informe o ano do 13º.' };
+        if (!f.tem1 && !f.tem2) return { ok: false, msg: 'Marque a 1ª parcela, a 2ª parcela ou as duas.' };
+        if (f.tem1 && f.v1 <= 0) return { ok: false, msg: 'Informe o valor da 1ª parcela.' };
+        if (f.tem2 && f.v2 <= 0) return { ok: false, msg: 'Informe o valor da 2ª parcela.' };
+        if (!f.valorNum || f.valorNum <= 0) return { ok: false, msg: 'Informe o valor do recibo.' };
+        return { ok: true, f: f };
+    }
+
+    function montarPayloadRecibo13(f) {
         const agora = agoraBr();
         const payload = {
             empresa_id: f.empresaLogada,
@@ -269,25 +266,62 @@
             tem_primeira: !!f.tem1,
             tem_segunda: !!f.tem2,
             valor_primeira: f.v1Txt || '',
-            valor_primeira_num: f.v1,
+            valor_primeira_num: Number(f.v1) || 0,
             valor_segunda: f.v2Txt || '',
-            valor_segunda_num: f.v2,
+            valor_segunda_num: Number(f.v2) || 0,
             valor: formatarMoeda(f.valorNum),
-            valor_num: f.valorNum,
-            tipo: f.tipo,
-            observacao: f.obs,
+            valor_num: Number(f.valorNum) || 0,
+            tipo: f.tipo || 'PIX',
+            observacao: f.obs || '',
             data_pagamento: dataIsoParaBr(f.dataIso) || agora.data,
             data_criacao: agora.data,
             hora_criacao: agora.hora,
             timestamp: agora.ts,
             status: 'pendente',
-            tem_anexo: false
+            tem_anexo: false,
+            modulo: 'decimo',
+            eh_recibo_13: true
         };
         payload.texto = montarTextoRecibo13(payload);
-        const docRef = await addDoc(collection(db, COLECAO_RECIBOS_13), payload);
-        const criado = Object.assign({ id: docRef.id }, payload);
-        window.recibos13Encontrados[docRef.id] = criado;
-        return criado;
+        return payload;
+    }
+
+    async function gravarRecibo13Firestore(payload) {
+        await garantirAuthRecibo13();
+        let limpo = payload;
+        try { limpo = JSON.parse(JSON.stringify(payload)); } catch (_) {}
+        const tentativas = [COLECAO_RECIBOS_13, COLECAO_RECIBOS_13_FALLBACK];
+        let ultimoErro = null;
+        for (let i = 0; i < tentativas.length; i++) {
+            try {
+                const ref = await addDoc(collection(db, tentativas[i]), limpo);
+                return Object.assign({ id: ref.id, _colecao: tentativas[i] }, limpo);
+            } catch (e) {
+                ultimoErro = e;
+                console.warn('Falha ao gravar 13º em ' + tentativas[i], e);
+            }
+        }
+        throw ultimoErro || new Error('firestore');
+    }
+
+    async function criarRecibo13NoSistema() {
+        const v = validarFormularioRecibo13();
+        if (!v.ok) {
+            Swal.fire('Atenção', v.msg, 'warning');
+            return null;
+        }
+        const payload = montarPayloadRecibo13(v.f);
+        try {
+            const criado = await gravarRecibo13Firestore(payload);
+            window.recibos13Encontrados[criado.id] = criado;
+            return criado;
+        } catch (e) {
+            console.warn('Recibo 13º sem Firebase, seguindo no dispositivo', e);
+            const localId = 'local13_' + Date.now();
+            const criado = Object.assign({ id: localId, _colecao: 'local' }, payload);
+            window.recibos13Encontrados[localId] = criado;
+            return criado;
+        }
     }
 
     function linkAssinaturaRecibo13(id) {
@@ -300,13 +334,16 @@
     }
 
     async function oferecerEnvioRecibo13(criado) {
-        const link = linkAssinaturaRecibo13(criado.id);
+        const local = recibo13EhLocal(criado.id);
+        const link = local ? '' : linkAssinaturaRecibo13(criado.id);
         const result = await Swal.fire({
             title: 'Recibo de 13º gerado',
-            html: '<p style="font-size:13px;color:#444;margin:0 0 8px;">PDF com logo, data, 1ª e 2ª parcela. Envie o arquivo ou o link de assinatura.</p>',
+            html: local
+                ? '<p style="font-size:13px;color:#444;margin:0 0 8px;">PDF pronto para enviar ou imprimir. A assinatura online fica disponível quando o recibo for gravado na nuvem.</p>'
+                : '<p style="font-size:13px;color:#444;margin:0 0 8px;">PDF com logo, data, 1ª e 2ª parcela. Envie o arquivo ou o link de assinatura.</p>',
             icon: 'success',
             showDenyButton: true,
-            showCancelButton: true,
+            showCancelButton: !local,
             confirmButtonColor: '#25D366',
             denyButtonColor: '#217346',
             cancelButtonColor: '#1a2a43',
@@ -322,6 +359,7 @@
             await window.baixarPdfRecibo13(criado.id);
             return;
         }
+        if (local) return;
         const funcionario = window.listaFuncionarios && window.listaFuncionarios[criado.funcionario_id];
         const msgWhats = msgWhatsRecibo13(criado, link);
         if (funcionario && funcionario.tel) {
@@ -403,15 +441,67 @@
     }
 
     async function obterRecibo13PorId(id) {
-        if (window.recibos13Encontrados && window.recibos13Encontrados[id] && window.recibos13Encontrados[id].texto) {
+        if (!id) return null;
+        if (window.recibos13Encontrados && window.recibos13Encontrados[id]) {
             return window.recibos13Encontrados[id];
         }
+        if (recibo13EhLocal(id)) return null;
         await garantirAuthRecibo13();
-        const snap = await getDoc(doc(db, COLECAO_RECIBOS_13, id));
-        if (!snap.exists()) return null;
-        const dados = Object.assign({ id: snap.id }, snap.data() || {});
-        window.recibos13Encontrados[id] = dados;
-        return dados;
+        const colecoes = [COLECAO_RECIBOS_13, COLECAO_RECIBOS_13_FALLBACK];
+        for (let i = 0; i < colecoes.length; i++) {
+            try {
+                const snap = await getDoc(doc(db, colecoes[i], id));
+                if (!snap.exists()) continue;
+                const raw = snap.data() || {};
+                if (colecoes[i] === COLECAO_RECIBOS_13_FALLBACK && !itemEhRecibo13(raw)) continue;
+                const dados = Object.assign({ id: snap.id, _colecao: colecoes[i] }, raw);
+                window.recibos13Encontrados[id] = dados;
+                return dados;
+            } catch (e) {
+                console.warn('leitura 13º em ' + colecoes[i], e);
+            }
+        }
+        return null;
+    }
+
+    function ordemColecoesRecibo13(id) {
+        const conhecido = window.recibos13Encontrados && window.recibos13Encontrados[id];
+        const ordem = [];
+        const pref = conhecido && colecaoDocRecibo13(conhecido);
+        if (pref && pref !== 'local') ordem.push(pref);
+        if (ordem.indexOf(COLECAO_RECIBOS_13) < 0) ordem.push(COLECAO_RECIBOS_13);
+        if (ordem.indexOf(COLECAO_RECIBOS_13_FALLBACK) < 0) ordem.push(COLECAO_RECIBOS_13_FALLBACK);
+        return ordem;
+    }
+
+    async function atualizarDocRecibo13(id, campos) {
+        await garantirAuthRecibo13();
+        const ordem = ordemColecoesRecibo13(id);
+        let ultimo = null;
+        for (let i = 0; i < ordem.length; i++) {
+            try {
+                await updateDoc(doc(db, ordem[i], id), campos);
+                if (window.recibos13Encontrados[id]) window.recibos13Encontrados[id]._colecao = ordem[i];
+                return ordem[i];
+            } catch (e) {
+                ultimo = e;
+            }
+        }
+        throw ultimo || new Error('update');
+    }
+
+    async function apagarDocRecibo13(id) {
+        if (recibo13EhLocal(id)) return;
+        await garantirAuthRecibo13();
+        const ordem = ordemColecoesRecibo13(id);
+        let ok = false;
+        for (let i = 0; i < ordem.length; i++) {
+            try {
+                await deleteDoc(doc(db, ordem[i], id));
+                ok = true;
+            } catch (_) {}
+        }
+        if (!ok) throw new Error('delete');
     }
 
     window.imprimirRecibo13 = async function (id) {
@@ -529,8 +619,7 @@
         }).then(async function (result) {
             if (!result.isConfirmed) return;
             try {
-                await garantirAuthRecibo13();
-                await deleteDoc(doc(db, COLECAO_RECIBOS_13, id));
+                await apagarDocRecibo13(id);
                 delete window.recibos13Encontrados[id];
                 buscarRecibos13();
                 Swal.fire('Excluído!', 'Recibo removido.', 'success');
@@ -611,8 +700,7 @@
         });
         if (!ok || !r13AnexoPendente) return;
         try {
-            await garantirAuthRecibo13();
-            await updateDoc(doc(db, COLECAO_RECIBOS_13, id), {
+            await atualizarDocRecibo13(id, {
                 anexo: r13AnexoPendente.dataUrl,
                 anexo_tipo: r13AnexoPendente.tipo === 'pdf' ? 'pdf' : 'img',
                 anexo_nome: r13AnexoPendente.nome || 'recibo-13',
@@ -665,15 +753,26 @@
         const empresaLogada = getEmpresaGestor();
         try {
             await garantirAuthRecibo13();
-            const qRec = query(collection(db, COLECAO_RECIBOS_13), where('empresa_id', '==', empresaLogada));
-            const snap = await getDocs(qRec);
+            const colecoes = [COLECAO_RECIBOS_13, COLECAO_RECIBOS_13_FALLBACK];
             const arr = [];
-            snap.forEach(function (dSnap) {
-                const item = Object.assign({ id: dSnap.id }, dSnap.data() || {});
-                if (String(item.funcionario_id || '') !== String(funcId)) return;
-                arr.push(item);
-                window.recibos13Encontrados[dSnap.id] = item;
-            });
+            const vistos = {};
+            for (let c = 0; c < colecoes.length; c++) {
+                try {
+                    const snap = await getDocs(query(collection(db, colecoes[c]), where('empresa_id', '==', empresaLogada)));
+                    snap.forEach(function (dSnap) {
+                        const raw = dSnap.data() || {};
+                        if (colecoes[c] === COLECAO_RECIBOS_13_FALLBACK && !itemEhRecibo13(raw)) return;
+                        if (vistos[dSnap.id]) return;
+                        vistos[dSnap.id] = true;
+                        const item = Object.assign({ id: dSnap.id, _colecao: colecoes[c] }, raw);
+                        if (String(item.funcionario_id || '') !== String(funcId)) return;
+                        arr.push(item);
+                        window.recibos13Encontrados[dSnap.id] = item;
+                    });
+                } catch (errCol) {
+                    console.warn('lista 13º em ' + colecoes[c], errCol);
+                }
+            }
             if (!arr.length) {
                 divLista.innerHTML = '<p style="text-align:center;color:#888;">Nenhum recibo de 13º para este funcionário.</p>';
                 return;
@@ -712,7 +811,7 @@
             divLista.innerHTML = html;
         } catch (e) {
             console.error(e);
-            divLista.innerHTML = '<p style="text-align:center;color:#d9534f;">Erro ao buscar recibos. Se as regras do Firebase não tiverem a coleção recibos_13_sistema, o acesso é recusado.</p>';
+            divLista.innerHTML = '<p style="text-align:center;color:#d9534f;">Erro ao buscar recibos de 13º.</p>';
         }
     };
 
@@ -742,19 +841,18 @@
         const tela = document.getElementById('tela-assinatura-decimo');
         if (!tela) return;
         try {
-            await garantirAuthRecibo13();
-            const snap = await getDoc(doc(db, COLECAO_RECIBOS_13, id));
-            if (!snap.exists()) {
+            const dadosLidos = await obterRecibo13PorId(id);
+            if (!dadosLidos) {
                 tela.innerHTML = '<h3 style="text-align:center;color:#d9534f;padding:40px;">Link inválido.</h3>';
                 return;
             }
-            const dados = snap.data() || {};
+            const dados = dadosLidos;
             if (String(dados.status || '').toLowerCase() === 'assinado') {
                 tela.innerHTML = '<div style="text-align:center;padding:40px;"><img src="https://i.postimg.cc/zDRJMSTn/69420f5a-5b80-457e-8146-00485162d7f2.jpg" style="max-width:150px;margin-bottom:20px;"><h3 style="color:#28a745;">✅ Recibo de 13º já assinado!</h3></div>';
                 return;
             }
             const layout = document.getElementById('r13-f-layout');
-            if (layout) layout.innerHTML = htmlViaOficialRecibo13(Object.assign({ id: snap.id }, dados), 'funcionario');
+            if (layout) layout.innerHTML = htmlViaOficialRecibo13(Object.assign({ id: id }, dados), 'funcionario');
             if (dados.empresa_id && typeof atualizarLogoInterface === 'function') atualizarLogoInterface(dados.empresa_id);
             setTimeout(function () {
                 const canvas = document.getElementById('signature-pad-decimo');
@@ -782,9 +880,8 @@
             btn.disabled = true;
         }
         try {
-            await garantirAuthRecibo13();
             const agora = agoraBr();
-            await updateDoc(doc(db, COLECAO_RECIBOS_13, id), {
+            await atualizarDocRecibo13(id, {
                 assinatura: signaturePadDecimo.toDataURL('image/png'),
                 status: 'assinado',
                 data_assinatura: agora.data,
@@ -820,7 +917,7 @@
             if (typeof buscarRecibos13 === 'function') buscarRecibos13();
         } catch (e) {
             console.error(e);
-            Swal.fire('Erro', 'Falha ao gerar o recibo de 13º. Confira se a coleção está liberada nas regras do Firebase.', 'error');
+            Swal.fire('Erro', 'Falha ao gerar o recibo de 13º. Confira os dados e tente de novo.', 'error');
         } finally {
             btn.innerText = txt;
             btn.disabled = false;

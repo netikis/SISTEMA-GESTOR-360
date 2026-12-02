@@ -154,6 +154,10 @@
                 return;
             }
             const dados = docSnap.data();
+            if (dados && (dados.eh_recibo_13 === true || String(dados.modulo || '') === 'decimo')) {
+                window.location.replace(window.location.pathname + '?recibo13=' + encodeURIComponent(id));
+                return;
+            }
             if (String(dados.status || '').toLowerCase() === 'assinado') {
                 document.getElementById('tela-assinatura-holerite').innerHTML = '<div style="text-align:center;padding:40px;"><img src="https://i.postimg.cc/zDRJMSTn/69420f5a-5b80-457e-8146-00485162d7f2.jpg" style="max-width:150px;margin-bottom:20px;"><h3 style="color:#28a745;">✅ Holerite já assinado!</h3></div>';
                 return;
@@ -322,6 +326,7 @@
             const arr = [];
             snap.forEach(function (d) {
                 const item = { id: d.id, ...d.data() };
+                if (item.eh_recibo_13 === true || String(item.modulo || '') === 'decimo') return;
                 if (String(item.funcionario_id || '') !== String(funcId)) return;
                 arr.push(item);
                 window.holeritesEncontrados[d.id] = item;
