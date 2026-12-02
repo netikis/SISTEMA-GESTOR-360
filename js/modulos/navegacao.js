@@ -10,7 +10,7 @@
         if (btn) mudarAba('equipe-cadastrada', btn);
     };
 
-    const ABAS_GRUPO_EQUIPE = ['cadastrar', 'equipe-cadastrada', 'criar', 'buscar', 'ponto', 'ajuda-custo', 'descontos-folha', 'folha', 'holerites', 'pedidos'];
+    const ABAS_GRUPO_EQUIPE = ['cadastrar', 'equipe-cadastrada', 'criar', 'buscar', 'ponto', 'ajuda-custo', 'descontos-folha', 'folha', 'holerites', 'decimo', 'pedidos'];
     const ABAS_GRUPO_OBRAS = ['despesas-cadastrar', 'despesas-relatorio', 'relatorio-despesas', 'obras-relatorio-geral', 'notas-fiscais-geral', 'terceiros'];
     const ABAS_GRUPO_CARTOES = ['cartoes-cadastro', 'cartoes-cadastrados', 'cartoes-dashboard', 'cartoes-reembolso', 'cartoes-relatorio'];
     const ABAS_GRUPO_ENTRADAS = ['cadastrar-conta', 'contas-receber', 'recebimentos'];
@@ -351,6 +351,16 @@
             if (typeof buscarHoleritesAssinatura === 'function') {
                 // lista só após escolher funcionário; mantém select atualizado
             }
+        }
+        if (aba === 'decimo') {
+            const anoEl = document.getElementById('r13-ano');
+            if (anoEl && !anoEl.value) anoEl.value = String(new Date().getFullYear());
+            const dt = document.getElementById('r13-data');
+            if (dt && !dt.value) {
+                const d = new Date();
+                dt.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            }
+            if (typeof window.atualizarPreviewRecibo13 === 'function') window.atualizarPreviewRecibo13();
         }
         if (aba === 'arquivamento-contas' && typeof window.carregarArquivamentoContas === 'function') {
             window.carregarArquivamentoContas();

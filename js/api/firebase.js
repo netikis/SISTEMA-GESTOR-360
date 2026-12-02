@@ -9,6 +9,7 @@
         "OLIVEIRA DANTAS": "https://image2url.com/r2/default/images/1774579115875-510042b0-4e68-48a7-815f-aaa204278ab3.jpeg",
         "WORKMAN": "https://image2url.com/r2/default/images/1775222635762-bb7b4bc7-d027-4c9a-abc4-add5cdbf79ba.png"
     };
+    window.LOGOS_EMPRESAS = LOGOS_EMPRESAS;
 
     window.atualizarLogoInterface = function(nomeEmpresa) {
         const urlLogo = LOGOS_EMPRESAS[nomeEmpresa];
@@ -179,6 +180,12 @@
     }
 
     function limparCachesEmpresaGestor() {
+        window._funcsCacheEmpresa = null;
+        window._funcsCacheTs = 0;
+        window._fbAlertaLast = {};
+        window._fbAlertaBusy = {};
+        window._documentosEmpresaFetchTs = 0;
+        window._documentosEmpresaFetchPromise = null;
         window._cacheNomesDespesas = null;
         window._cacheNomesRelDespesas = null;
         window._obraSelecionadaCadastros = null;

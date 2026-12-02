@@ -71,7 +71,7 @@
             && window._documentosEmpresaFetchEmpresa === empresaId
             && window._documentosEmpresaFetchPromise
             && window._documentosEmpresaFetchTs
-            && (agora - window._documentosEmpresaFetchTs < 300000);
+            && (agora - window._documentosEmpresaFetchTs < 30 * 60 * 1000);
 
         if (cacheValido) {
             return window._documentosEmpresaFetchPromise;

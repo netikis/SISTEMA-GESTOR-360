@@ -42,6 +42,40 @@
     });
 
 // === INÍCIO DO SISTEMA DE ALERTAS ===
+const FB_ALERTA_MIN_MS = {
+    obras: 90 * 60 * 1000,
+    docs: 90 * 60 * 1000,
+    ponto: 15 * 60 * 1000,
+    pedidos: 5 * 60 * 1000
+};
+
+function isAlertTabVisible() {
+    return !document.hidden && document.visibilityState !== 'hidden';
+}
+
+function alertaDeveConsultar(chave, minMs) {
+    if (!isAlertTabVisible()) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    window._fbAlertaLast = window._fbAlertaLast || {};
+    window._fbAlertaBusy = window._fbAlertaBusy || {};
+    if (window._fbAlertaBusy[chave]) return false;
+    const last = Number(window._fbAlertaLast[chave] || 0);
+    if (last && Date.now() - last < (minMs || 0)) return false;
+    return true;
+}
+
+function alertaIniConsulta(chave) {
+    window._fbAlertaBusy = window._fbAlertaBusy || {};
+    window._fbAlertaBusy[chave] = true;
+}
+
+function alertaFimConsulta(chave) {
+    window._fbAlertaBusy = window._fbAlertaBusy || {};
+    window._fbAlertaLast = window._fbAlertaLast || {};
+    window._fbAlertaBusy[chave] = false;
+    window._fbAlertaLast[chave] = Date.now();
+}
+
 function ensureAlertaStack() {
     let stack = document.getElementById('alerta-stack-global');
     if (!stack) {
@@ -103,6 +137,8 @@ async function monitorarVencimentosObras() {
         if (stack) stack.style.display = 'none';
         return;
     }
+    if (!alertaDeveConsultar('obras', FB_ALERTA_MIN_MS.obras)) return;
+    alertaIniConsulta('obras');
 
     ensureAlertaStack();
 
@@ -183,6 +219,8 @@ async function monitorarVencimentosObras() {
         }
     } catch (err) {
         console.warn("Aguardando carregamento...", err);
+    } finally {
+        alertaFimConsulta('obras');
     }
 }
 
@@ -867,6 +905,8 @@ async function monitorarVencimentosDocumentos() {
         if (containerDocs) containerDocs.style.display = 'none';
         return;
     }
+    if (!alertaDeveConsultar('docs', FB_ALERTA_MIN_MS.docs)) return;
+    alertaIniConsulta('docs');
 
     ensureAlertaStack();
 
@@ -936,6 +976,8 @@ async function monitorarVencimentosDocumentos() {
         }
     } catch (err) {
         console.warn("Aguardando alertas de documentos...", err);
+    } finally {
+        alertaFimConsulta('docs');
     }
 }
 
@@ -1308,6 +1350,8 @@ async function monitorarSequenciaPontoGestor() {
         if (containerPonto) containerPonto.style.display = 'none';
         return;
     }
+    if (!alertaDeveConsultar('ponto', FB_ALERTA_MIN_MS.ponto)) return;
+    alertaIniConsulta('ponto');
 
     ensureAlertaStack();
 
@@ -1318,10 +1362,10 @@ async function monitorarSequenciaPontoGestor() {
         })();
         const hojeFormatado = new Date().toISOString().substring(0, 10);
 
-        // Só o dia de hoje — evita baixar o mês inteiro (com selfies) a cada 2 min e estourar a cota do Firebase.
+        // Só o ponto de hoje. Não baixa o histórico de eventos da empresa a cada ciclo (estourava a cota).
         const qPonto = query(collection(db, 'ponto_registros'), where('data', '==', dataHojeBr));
-        const qEvt = query(collection(db, 'ponto_eventos'), where('empresa_id', '==', empresaGestor));
-        const [snapPontoBruto, snapEvt] = await Promise.all([getDocs(qPonto), getDocs(qEvt)]);
+        const snapPontoBruto = await getDocs(qPonto);
+        const snapEvt = { forEach: function () {} };
         const snapPonto = {
             forEach: function (fn) {
                 snapPontoBruto.forEach((docSnap) => {
@@ -1419,6 +1463,8 @@ async function monitorarSequenciaPontoGestor() {
         }
     } catch (err) {
         console.warn('Aguardando alertas de ponto...', err);
+    } finally {
+        alertaFimConsulta('ponto');
     }
 }
 
@@ -1598,6 +1644,8 @@ async function monitorarPedidosMaterialGestor() {
         if (containerPedidos) containerPedidos.style.display = 'none';
         return;
     }
+    if (!alertaDeveConsultar('pedidos', FB_ALERTA_MIN_MS.pedidos)) return;
+    alertaIniConsulta('pedidos');
 
     ensureAlertaStack();
 
@@ -1661,27 +1709,38 @@ async function monitorarPedidosMaterialGestor() {
         }
     } catch (err) {
         console.warn('Aguardando alertas de pedidos de material...', err);
+    } finally {
+        alertaFimConsulta('pedidos');
     }
 }
 
 window.monitorarPedidosMaterialGestor = monitorarPedidosMaterialGestor;
 
-// Inicia a monitorização 3 segundos após carregar a página
-setTimeout(function () {
+function dispararAlertasGestor() {
+    if (typeof painelGestorEstaVisivel === 'function' && !painelGestorEstaVisivel()) return;
+    if (!isAlertTabVisible()) return;
     monitorarVencimentosDocumentos();
     monitorarVencimentosObras();
     monitorarSequenciaPontoGestor();
     monitorarPedidosMaterialGestor();
-}, 3000);
+}
+
+setTimeout(dispararAlertasGestor, 8000);
 setInterval(function () {
+    if (!isAlertTabVisible()) return;
+    monitorarPedidosMaterialGestor();
+}, FB_ALERTA_MIN_MS.pedidos);
+setInterval(function () {
+    if (!isAlertTabVisible()) return;
+    monitorarSequenciaPontoGestor();
+}, FB_ALERTA_MIN_MS.ponto);
+setInterval(function () {
+    if (!isAlertTabVisible()) return;
     monitorarVencimentosDocumentos();
     monitorarVencimentosObras();
-    monitorarSequenciaPontoGestor();
-}, 3600000);
-setInterval(function () {
-    monitorarSequenciaPontoGestor();
-}, 300000);
-setInterval(function () {
-    monitorarPedidosMaterialGestor();
-}, 45000);
+}, FB_ALERTA_MIN_MS.obras);
+document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    dispararAlertasGestor();
+});
 // === FIM DO SISTEMA DE ALERTAS ===

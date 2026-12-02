@@ -93,11 +93,20 @@
     const urlParams = new URLSearchParams(window.location.search);
     const valeId = urlParams.get('id');
     const holeriteId = urlParams.get('holerite');
+    const recibo13Id = urlParams.get('recibo13');
 
     const idLogado = getSessaoFunc('funcLogadoId');
     const temSessaoGestor = getEmpresaGestor();
 
-    if (holeriteId) {
+    if (recibo13Id) {
+        document.title = "ASSINATURA 13º";
+        document.getElementById('tela-assinatura-decimo').style.display = 'block';
+        setTimeout(function () {
+            if (typeof carregarRecibo13ParaAssinatura === 'function') {
+                carregarRecibo13ParaAssinatura(recibo13Id);
+            }
+        }, 0);
+    } else if (holeriteId) {
         document.title = "ASSINATURA HOLERITE";
         document.getElementById('tela-assinatura-holerite').style.display = 'block';
         setTimeout(function () {
@@ -342,14 +351,6 @@
         
         // CORREÇÃO: Aguardar a tela e as funções carregarem antes de puxar o alerta
         setTimeout(() => {
-            if (typeof window.checarNovosPedidosManutencao === "function") {
-                window.checarNovosPedidosManutencao();
-            }
-            monitorarVencimentosDocumentos();
-            monitorarVencimentosObras();
-            if (typeof monitorarSequenciaPontoGestor === 'function') {
-                monitorarSequenciaPontoGestor();
-            }
             if (typeof window.iniciarAssistenteVirtual === 'function') {
                 window.iniciarAssistenteVirtual();
             }

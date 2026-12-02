@@ -15,11 +15,22 @@
         }
     };
 
-    async function carregarListaDeFuncionarios() {
+    async function carregarListaDeFuncionarios(force) {
         const empresaLogada = getEmpresaGestor();
+        const agora = Date.now();
+        if (force !== true
+            && window._funcsCacheEmpresa === empresaLogada
+            && window._funcsCacheTs
+            && (agora - window._funcsCacheTs < 10 * 60 * 1000)
+            && window.listaFuncionarios
+            && Object.keys(window.listaFuncionarios).length) {
+            return;
+        }
         try {
             const q = query(collection(db, "funcionarios"), where("empresa_id", "==", empresaLogada));
             const querySnapshot = await getDocs(q);
+            window._funcsCacheEmpresa = empresaLogada;
+            window._funcsCacheTs = Date.now();
             
             let opcoesHTML = '<option value="">Selecione o funcionário...</option>'; 
             let gerenciaHTML = ''; 
@@ -1467,7 +1478,7 @@ window.gerarFolhaPagamento = async function() {
             if (document.getElementById('c-descontar-inss')) document.getElementById('c-descontar-inss').checked = false;
             
             // Recarrega a lista na hora
-            await carregarListaDeFuncionarios();
+            await carregarListaDeFuncionarios(true);
             irParaEquipeCadastrada();
             
         } catch (e) {
@@ -1666,7 +1677,7 @@ window.gerarFolhaPagamento = async function() {
                     await updateDoc(doc(db, "funcionarios", id), payloadEdit);
                     window._editAtestadoPendente = null;
                     Swal.fire('Atualizado!', 'Os dados do funcionário foram alterados.', 'success');
-                    carregarListaDeFuncionarios();
+                    carregarListaDeFuncionarios(true);
                 } catch (e) {
                     console.error(e);
                     Swal.fire('Erro', 'Não foi possível editar. Se o atestado for muito grande, tire uma foto mais próxima e nítida.', 'error');
@@ -1711,7 +1722,7 @@ window.gerarFolhaPagamento = async function() {
                         await window.apagarAnexoAtestadoFuncionario(id);
                     } 
                     Swal.fire('Excluído!', 'Removido.', 'success'); 
-                    carregarListaDeFuncionarios(); 
+                    carregarListaDeFuncionarios(true); 
                 } catch (e) { 
                     Swal.fire('Erro', 'Não foi possível.', 'error'); 
                 } 

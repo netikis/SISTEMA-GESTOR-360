@@ -1,11 +1,12 @@
 /* js/carregar.js — edite este arquivo para alterar só este módulo */
-const BUILD = window.APP_BUILD || 25;
+const BUILD = window.APP_BUILD || 29;
 const TELAS_PAINEL = [
   "inicio",
   "equipe",
   "ponto",
   "folha",
   "holerite",
+  "decimo",
   "calendario",
   "obras",
   "cartoes",
@@ -20,7 +21,8 @@ const TELAS_EXTRAS = [
   "funcionario-relogio",
   "funcionario-vales",
   "funcionario",
-  "funcionario-holerite"
+  "funcionario-holerite",
+  "funcionario-decimo"
 ];
 const MODULOS_JS = [
   "js/api/firebase.js",
@@ -43,6 +45,7 @@ const MODULOS_JS = [
   "js/modulos/ponto.js",
   "js/modulos/vales.js",
   "js/modulos/holerite-assinatura.js",
+  "js/modulos/decimo.js",
   "js/modulos/assistente.js",
   "js/modulos/alertas.js"
 ];

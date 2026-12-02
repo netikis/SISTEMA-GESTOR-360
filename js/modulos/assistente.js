@@ -709,7 +709,6 @@
 
     window.iniciarAssistenteVirtual = function () {
         carregarChaveGeminiAssistente();
-        assistenteGarantirCache();
         const input = document.getElementById('assistente-arquivo');
         if (input && !input._asstBound) {
             input._asstBound = true;
@@ -724,21 +723,6 @@
         }
         if (window._assistenteUnsub) {
             try { window._assistenteUnsub(); } catch (_) {}
+            window._assistenteUnsub = null;
         }
-        const empresa = getEmpresaGestor();
-        if (!empresa) return;
-        try {
-            const qFila = query(collection(db, COLECAO_ASSISTENTE_DOCS), where('empresa_id', '==', empresa));
-            window._assistenteUnsub = onSnapshot(qFila, function (snap) {
-                let n = 0;
-                snap.forEach(function (d) {
-                    const st = String((d.data() || {}).status || '');
-                    if (st === 'pendente' || st === 'analisando' || st === 'aguardando') n += 1;
-                });
-                assistenteAtualizarBadge(n);
-            });
-        } catch (e) {
-            console.warn('fila assistente snapshot', e);
-        }
-        window.listarFilaAssistente();
     };
